@@ -1,4 +1,83 @@
-[... earlier output omitted: 80 lines, 2963 characters dropped from the start ...]
+"""Build Flowing Nuvō: Blue Scarf Stickman + GS Ghost Fusion Super Flow State."""
+import bpy, bmesh, math, os, random
+from mathutils import Vector, Matrix, Euler
+
+ROOT = "/workspace/characters/flowing-nuvo"
+WIP = os.path.join(ROOT, "wip")
+os.makedirs(WIP, exist_ok=True)
+
+STICKMAN_BLEND = "/workspace/characters/blue-scarf-stickman/models/blue_scarf_stickman.blend"
+HANDS_BLEND = "/workspace/characters/blue-scarf-stickman/first_person/blue_scarf_stickman_fp_hands.blend"
+
+bpy.ops.wm.open_mainfile(filepath=STICKMAN_BLEND)
+scene = bpy.context.scene
+
+for a in list(bpy.data.actions):
+    bpy.data.actions.remove(a)
+
+for name in ("Mouth", "HandBall"):
+    ob = bpy.data.objects.get(name)
+    if ob:
+        bpy.data.objects.remove(ob, do_unlink=True)
+
+arm = bpy.data.objects["StickmanRig"]
+arm.name = "NuvoRig"
+arm.data.name = "NuvoRig"
+if arm.animation_data:
+    arm.animation_data_clear()
+
+bpy.context.view_layer.objects.active = arm
+bpy.ops.object.mode_set(mode='POSE')
+for pb in arm.pose.bones:
+    pb.location = (0, 0, 0)
+    pb.rotation_mode = 'XYZ'
+    pb.rotation_euler = (0, 0, 0)
+    pb.scale = (1, 1, 1)
+bpy.ops.object.mode_set(mode='OBJECT')
+
+# ------------------------------------------------------------------
+# 1. APPEND & ATTACH ARTICULATED WHITE HANDS (1.5x HEROIC SCALE)
+# ------------------------------------------------------------------
+with bpy.data.libraries.load(HANDS_BLEND, link=False) as (data_from, data_to):
+    data_to.objects = ["Hand.L", "Hand.R", "StickmanHandsRig"]
+
+for ob in data_to.objects:
+    if ob is not None and ob.name not in scene.collection.objects:
+        scene.collection.objects.link(ob)
+
+bpy.context.view_layer.update()
+
+hrig = bpy.data.objects["StickmanHandsRig"]
+hand_L = bpy.data.objects["Hand.L"]
+hand_R = bpy.data.objects["Hand.R"]
+
+src_bones = {}
+for b in hrig.data.bones:
+    src_bones[b.name] = (
+        hrig.matrix_world @ b.head_local.copy(),
+        hrig.matrix_world @ b.tail_local.copy(),
+        b.parent.name if b.parent else None,
+    )
+
+forearm_R_tail = arm.matrix_world @ arm.data.bones["forearm.R"].tail_local.copy()
+forearm_L_tail = arm.matrix_world @ arm.data.bones["forearm.L"].tail_local.copy()
+forearm_R_dir = (forearm_R_tail - (arm.matrix_world @ arm.data.bones["forearm.R"].head_local)).normalized()
+forearm_L_dir = (forearm_L_tail - (arm.matrix_world @ arm.data.bones["forearm.L"].head_local)).normalized()
+
+HAND_SCALE = 1.62  # ~1.5x larger so all 5 articulated fingers read clearly in full-body shots!
+
+def build_hand_transform(side):
+    wrist_src = src_bones[f"wrist.{side}"][0]
+    if side == "R":
+        x_axis = Vector((0.0, 1.0, 0.0))
+        y_axis = forearm_R_dir.copy()
+        z_axis = x_axis.cross(y_axis).normalized()
+        y_axis = z_axis.cross(x_axis).normalized()
+        target_wrist = forearm_R_tail - forearm_R_dir * 0.025
+    else:
+        x_axis = Vector((0.0, -1.0, 0.0))
+        y_axis = forearm_L_dir.copy()
+        z_axis = x_axis.cross(y_axis).normalized()
         y_axis = z_axis.cross(x_axis).normalized()
         target_wrist = forearm_L_tail - forearm_L_dir * 0.025
 
